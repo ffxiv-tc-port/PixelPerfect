@@ -48,7 +48,7 @@ public partial class PixelPerfect
     {
         if (_firstTime && !_bitch)
         {
-            ImGui.SetNextWindowSize(new Vector2(500, 500), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSize(Px(new Vector2(500, 500)), ImGuiCond.FirstUseEver);
             ImGui.Begin("Welcome to Pixel Perfect!".Loc(), ref _firstTime);
             ImGui.TextWrapped("Hey, and thanks for installing my plugin!".Loc());
             ImGui.Text("");
@@ -66,8 +66,9 @@ public partial class PixelPerfect
 
         if (_config)
         {
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, new Vector2(750, 650));
-            ImGui.SetNextWindowSize(new Vector2(750, 650), ImGuiCond.FirstUseEver);
+            var configSize = Px(new Vector2(750, 650));
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, configSize);
+            ImGui.SetNextWindowSize(configSize, ImGuiCond.FirstUseEver);
             ImGui.Begin("Pixel Perfect Config".Loc(), ref _config);
 
             ImGui.BeginTabBar("Config Tabs");
@@ -118,8 +119,9 @@ public partial class PixelPerfect
                     }
 
                     ImGui.SameLine();
-                    ImGui.PushItemWidth(150);
-                    ImGui.InputText("Name".Loc() + $"##{number2}", ref name, 20);
+                    ImGui.PushItemWidth(Px(150));
+                    // 上限是 UTF-8 位元組數：中文一字 3 位元組。
+                    ImGui.InputText("Name".Loc() + $"##{number2}", ref name, 64);
                     if (ImGui.IsItemHovered())
                     {
                         ImGui.SetTooltip("Name the doodle!".Loc());
@@ -271,7 +273,7 @@ public partial class PixelPerfect
                     var outline = doodle.Outline;
                     var outlineColour = doodle.OutlineColour;
 
-                    ImGui.PushItemWidth(300);
+                    ImGui.PushItemWidth(Px(300));
                     ImGui.Combo("Type".Loc() + $" ##{number}", ref type, _doodleOptions, _doodleOptions.Length);
                     ImGui.ColorEdit4("Colour".Loc() + $" ##{number}", ref colour, ImGuiColorEditFlags.NoInputs);
                     if (ImGui.TreeNode("Jobs".Loc() + $"##{number}"))
@@ -327,7 +329,7 @@ public partial class PixelPerfect
                             ImGui.InputFloat("Z-value".Loc() + $"##{number}", ref zed, 0.01f, 0.1f);
                         }
 
-                        ImGui.PushItemWidth(100);
+                        ImGui.PushItemWidth(Px(100));
                         ImGui.InputFloat($"X 1##{number}", ref x1, 0.1f, 1f);
                         ImGui.SameLine();
                         ImGui.InputFloat($"Y 1##{number}", ref z1, 0.1f, 1f);

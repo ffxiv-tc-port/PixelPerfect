@@ -3,6 +3,7 @@ using Dalamud.Game.ClientState.Conditions;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 
 namespace PixelPerfect
 {
@@ -14,27 +15,47 @@ namespace PixelPerfect
 
             var actor = _ot.LocalPlayer;
 
+            // 頂層視窗名跨插件共用同一個雜湊，不可用通用名；End／PopStyleVar 放 finally，畫圖形擲例外也不漏彈。
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(0, 0));
-            ImGuiHelpers.ForceNextWindowMainViewport();
-            ImGuiHelpers.SetNextWindowPosRelativeMainViewport(new Vector2(0, 0));
-            ImGui.Begin("Canvas",
-                ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoTitleBar |
-                ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoFocusOnAppearing);
-            ImGui.SetWindowSize(ImGui.GetIO().DisplaySize);
+            try
+            {
+                ImGuiHelpers.ForceNextWindowMainViewport();
+                ImGuiHelpers.SetNextWindowPosRelativeMainViewport(new Vector2(0, 0));
+                ImGui.Begin("PixelPerfect##Canvas",
+                    ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoTitleBar |
+                    ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoFocusOnAppearing |
+                    ImGuiWindowFlags.NoSavedSettings);
+                try
+                {
+                    ImGui.SetWindowSize(ImGui.GetIO().DisplaySize);
+                    DrawDoodleList(actor);
+                }
+                finally
+                {
+                    ImGui.End();
+                }
+            }
+            finally
+            {
+                ImGui.PopStyleVar();
+            }
+        }
 
+        private void DrawDoodleList(IPlayerCharacter actor)
+        {
             foreach (var doodle in _doodleBag)
             {
                 if (!doodle.Enabled) continue;
                 
                 if (_condition[ConditionFlag.Occupied38]) continue; // is in-combat cutscene
 
-                if (!CheckJob(_ot.LocalPlayer.ClassJob.RowId, doodle.JobsBool)) continue;
+                if (!CheckJob(actor.ClassJob.RowId, doodle.JobsBool)) continue;
                 
                 if (doodle.Combat && !_condition[ConditionFlag.InCombat]) continue;
 
                 if (doodle.Instance && !_condition[ConditionFlag.BoundByDuty]) continue;
 
-                if (doodle.Unsheathed && !UIStateHelper.IsWeaponUnsheathed()) continue;
+                if (doodle.Unsheathed && !UIStateHelper.IsWeaponUnsheathed(_log)) continue;
 
                 if (doodle.Type == 0)//Ring
                 {
@@ -43,7 +64,7 @@ namespace PixelPerfect
                     {
                         zed = doodle.Zed;
                     }
-                    DrawRingWorld(_ot.LocalPlayer, doodle.Radius, doodle.Segments, doodle.Thickness, ImGui.GetColorU32(doodle.Colour),doodle.Offset, doodle.RotateOffset, doodle.Vector, doodle.Filled, zed);
+                    DrawRingWorld(actor, doodle.Radius, doodle.Segments, doodle.Thickness, ImGui.GetColorU32(doodle.Colour),doodle.Offset, doodle.RotateOffset, doodle.Vector, doodle.Filled, zed);
                 }
                 if (doodle.Type == 1)//Line
                 {
@@ -73,8 +94,8 @@ namespace PixelPerfect
                     }
                     else
                     {
-                        var sin = Math.Sin(-_ot.LocalPlayer.Rotation + Math.PI);
-                        var cos = Math.Cos(-_ot.LocalPlayer.Rotation + Math.PI);
+                        var sin = Math.Sin(-actor.Rotation + Math.PI);
+                        var cos = Math.Cos(-actor.Rotation + Math.PI);
                         var xr1 = cos * (doodle.Vector.W) - sin * (doodle.Vector.X ) + actor.Position.X;
                         var yr1 = sin * (doodle.Vector.W ) + cos * (doodle.Vector.X) + actor.Position.Z;
 
@@ -110,7 +131,7 @@ namespace PixelPerfect
                         yOff = doodle.Vector.Y;
                         if (doodle.RotateOffset)
                         {
-                            var angle = -_ot.LocalPlayer.Rotation;
+                            var angle = -actor.Rotation;
                             var cosTheta = MathF.Cos(angle);
                             var sinTheta = MathF.Sin(angle);
                             xOff = cosTheta * doodle.Vector.X - sinTheta * (doodle.Vector.Y);
@@ -193,11 +214,9 @@ namespace PixelPerfect
                     {
                         zed = doodle.Zed;
                     }
-                    DrawConeWorld(_ot.LocalPlayer, doodle.Radius, doodle.Segments, doodle.Thickness, ImGui.GetColorU32(doodle.Colour), doodle.Offset, doodle.RotateOffset, doodle.Vector, doodle.North, doodle.Filled, doodle.Outline,zed);
+                    DrawConeWorld(actor, doodle.Radius, doodle.Segments, doodle.Thickness, ImGui.GetColorU32(doodle.Colour), doodle.Offset, doodle.RotateOffset, doodle.Vector, doodle.North, doodle.Filled, doodle.Outline,zed);
                 }
             }
-            ImGui.End();
-            ImGui.PopStyleVar();
         }
     }
 }

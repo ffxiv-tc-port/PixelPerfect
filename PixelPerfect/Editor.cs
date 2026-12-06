@@ -8,16 +8,15 @@ namespace PixelPerfect
     {
         private void DrawEditor()
         {
-            if (_editor)
+            // 沒登入時只略過編輯器本身；下面的說明與更新視窗照畫。
+            if (_editor && _ot.LocalPlayer != null)
             {
-                if (_ot.LocalPlayer == null) return;
-
                 var mX = ImGui.GetMousePos().X;
                 var mY = ImGui.GetMousePos().Y;
 
-                ImGui.SetNextWindowSize(new Vector2(500, 500), ImGuiCond.FirstUseEver);
+                ImGui.SetNextWindowSize(Px(new Vector2(500, 500)), ImGuiCond.FirstUseEver);
                 ImGui.Begin("Pixel Perfect Editor".Loc(), ref _editor);
-                ImGui.PushItemWidth(100);
+                ImGui.PushItemWidth(Px(100));
                 ImGui.InputFloat("Scale".Loc(), ref _editorScale, 0.1f, 1f);
                 if (ImGui.IsItemHovered()) { ImGui.SetTooltip("Each box is 1 Yalm by 1 Yalm".Loc()); }
                 ImGui.PopItemWidth();
@@ -25,6 +24,8 @@ namespace PixelPerfect
 
                 var windowPos = ImGui.GetWindowPos();
                 var windowMax = ImGui.GetWindowContentRegionMax();
+                var gridTop = Px(100);
+                var grabRange = Px(20);
 
                 var linesY = Math.Ceiling(windowMax.Y / (10 * _editorScale));
                 var linesX = Math.Ceiling(windowMax.X / (10 * _editorScale));
@@ -37,14 +38,14 @@ namespace PixelPerfect
                 //Drawing the yalm Grid
                 for (int i = 0; i < linesY; i++)
                 {
-                    ImGui.GetWindowDrawList().AddLine(windowPos with { Y = windowPos.Y + 100 + (10 * i * _editorScale) }, new Vector2(windowPos.X + windowMax.X, windowPos.Y + 100 + (10 * i * _editorScale)), ImGui.GetColorU32(new Vector4(0.8f, 0.8f, 0.8f, 0.5f)));
+                    ImGui.GetWindowDrawList().AddLine(windowPos with { Y = windowPos.Y + gridTop + (10 * i * _editorScale) }, new Vector2(windowPos.X + windowMax.X, windowPos.Y + gridTop + (10 * i * _editorScale)), ImGui.GetColorU32(new Vector4(0.8f, 0.8f, 0.8f, 0.5f)));
                 }
                 for (int i = 0; i < linesX; i++)
                 {
-                    ImGui.GetWindowDrawList().AddLine(new Vector2(windowPos.X + (10 * i * _editorScale), windowPos.Y + 100), new Vector2(windowPos.X + (10 * i * _editorScale), windowPos.Y + windowMax.Y + 100), ImGui.GetColorU32(new Vector4(0.8f, 0.8f, 0.8f, 0.5f)));
+                    ImGui.GetWindowDrawList().AddLine(new Vector2(windowPos.X + (10 * i * _editorScale), windowPos.Y + gridTop), new Vector2(windowPos.X + (10 * i * _editorScale), windowPos.Y + windowMax.Y + gridTop), ImGui.GetColorU32(new Vector4(0.8f, 0.8f, 0.8f, 0.5f)));
                 }
                 var anchorX = windowPos.X + (windowMax.X / 2);
-                var anchorY = windowPos.Y + 50 + (windowMax.Y / 2);
+                var anchorY = windowPos.Y + gridTop / 2 + (windowMax.Y / 2);
                 ImGui.GetWindowDrawList().AddCircleFilled(new Vector2(anchorX, anchorY), 10f, ImGui.GetColorU32(new Vector4(0.8f, 0.8f, 0.8f, 0.5f)));
 
                 var loop = 0;
@@ -69,10 +70,10 @@ namespace PixelPerfect
                     if (loop == _selected)
                     {
                         alpha = 4;
-                        if (mX > drawX + (doodle.Vector.W * 10 * _editorScale) - 20
-                            && mX < drawX + (doodle.Vector.W * 10 * _editorScale) + 20
-                            && mY > drawY + (doodle.Vector.X * 10 * _editorScale) - 20
-                            && mY < drawY + (doodle.Vector.X * 10 * _editorScale) + 20)
+                        if (mX > drawX + (doodle.Vector.W * 10 * _editorScale) - grabRange
+                            && mX < drawX + (doodle.Vector.W * 10 * _editorScale) + grabRange
+                            && mY > drawY + (doodle.Vector.X * 10 * _editorScale) - grabRange
+                            && mY < drawY + (doodle.Vector.X * 10 * _editorScale) + grabRange)
                         {
                             if (_grabbed == -1 && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !skip)
                             {
@@ -90,10 +91,10 @@ namespace PixelPerfect
                             doodle.Vector = doodle.Vector with { X = (mY - drawY) / (10 * _editorScale), W = (mX - drawX) / (10 * _editorScale) };
                         }
 
-                        if (mX > drawX + (doodle.Vector.Y * 10 * _editorScale) - 20
-                                && mX < drawX + (doodle.Vector.Y * 10 * _editorScale) + 20
-                                && mY > drawY + (doodle.Vector.Z * 10 * _editorScale) - 20
-                                && mY < drawY + (doodle.Vector.Z * 10 * _editorScale) + 20)
+                        if (mX > drawX + (doodle.Vector.Y * 10 * _editorScale) - grabRange
+                                && mX < drawX + (doodle.Vector.Y * 10 * _editorScale) + grabRange
+                                && mY > drawY + (doodle.Vector.Z * 10 * _editorScale) - grabRange
+                                && mY < drawY + (doodle.Vector.Z * 10 * _editorScale) + grabRange)
                         {
                             if (_grabbed == -1 && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !skip)
                             {
@@ -280,7 +281,7 @@ namespace PixelPerfect
 
             if (_editorHelp)
             {
-                ImGui.SetNextWindowSize(new Vector2(300, 300), ImGuiCond.FirstUseEver);
+                ImGui.SetNextWindowSize(Px(new Vector2(300, 300)), ImGuiCond.FirstUseEver);
                 ImGui.Begin("Pixel Perfect Editor Help".Loc(), ref _editorHelp);
                 ImGui.TextWrapped("Here you can see and edit your overlay in real time.".Loc());
                 ImGui.TextWrapped("Select the Doodle tab in the config, and the selected doodle will highlight in the editor.".Loc());
@@ -291,7 +292,7 @@ namespace PixelPerfect
 
             if (_update)
             {
-                ImGui.SetNextWindowSize(new Vector2(300, 400), ImGuiCond.FirstUseEver);
+                ImGui.SetNextWindowSize(Px(new Vector2(300, 400)), ImGuiCond.FirstUseEver);
                 ImGui.Begin("Pixel Perfect Update".Loc(), ref _update);
                 ImGui.TextWrapped("Updated for 7.0!".Loc());
                 ImGui.TextWrapped("- Added VPR and PCT.".Loc());

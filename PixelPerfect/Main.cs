@@ -211,6 +211,11 @@ namespace PixelPerfect
             return check;
         }
 
+        // 版面常數依字級縮放（本插件用原生 ImGui.Begin，Dalamud 不會再乘 GlobalScale）。編輯器的碼對像素比例尺不經這裡。
+        private static float Px(float pixels) => pixels * ImGui.GetFontSize() / 16f;
+
+        private static Vector2 Px(Vector2 pixels) => pixels * (ImGui.GetFontSize() / 16f);
+
         // Resizes JobsBool to the current job list; null becomes "All" (index 0) only.
         private void NormalizeJobs(Drawing doodle)
         {
@@ -369,7 +374,7 @@ namespace PixelPerfect
 
     public class Config : IPluginConfiguration
     {
-        public int Version { get; set; } = 5;
+        public int Version { get; set; } = 7;
         public bool Bitch { get; set; }
         public List<Drawing> DoodleBag { get; set; } = new();
     }
