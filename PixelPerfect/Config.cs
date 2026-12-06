@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using Dalamud.Bindings.ImGui;
 using System.Numerics;
 using System.Collections.Generic;
@@ -487,21 +486,6 @@ public partial class PixelPerfect
                 _config = false;
             }
 
-            ImGui.SameLine();
-            ImGui.PushStyleColor(ImGuiCol.Button, 0xFF000000 | 0x005E5BFF);
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive, 0xDD000000 | 0x005E5BFF);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, 0xAA000000 | 0x005E5BFF);
-
-            if (ImGui.Button("Buy Haplo a Hot Chocolate".Loc()))
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "https://ko-fi.com/haplo",
-                    UseShellExecute = true
-                });
-            }
-
-            ImGui.PopStyleColor(3);
             ImGui.PopStyleVar();
             ImGui.End();
 
