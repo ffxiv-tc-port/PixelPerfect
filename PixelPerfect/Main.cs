@@ -32,12 +32,16 @@ namespace PixelPerfect
         private readonly IGameGui _gui;
         private readonly ICondition _condition;
         private readonly INotificationManager _nm;
+        private readonly IPluginLog _log;
         private readonly Config _configuration;
         private bool _config;
         private bool _editor;
         private bool _firstTime;
         private bool _editorHelp;
-        private int _dirtyHack;
+        private int _framesSinceCheck;
+        private bool _wasConfigOpen;
+        private int _wasGrabbed = SaveSchedule.NotGrabbed;
+        private string? _lastSavedSnapshot;
         private readonly string[] _doodleOptions;
         private readonly string[] _doodleJobs;
         private readonly uint[] _doodleJobsUint;
@@ -57,7 +61,8 @@ namespace PixelPerfect
             ICondition condition,
             INotificationManager notificationManager,
             IObjectTable objectTable,
-            IClientState clientState
+            IClientState clientState,
+            IPluginLog log
         )
         {
             Localization.Init(pluginInterface.AssemblyLocation.DirectoryName);
@@ -70,6 +75,7 @@ namespace PixelPerfect
             _nm = notificationManager;
             _ot = objectTable;
             _cs = clientState;
+            _log = log;
 
             _configuration = pluginInterface.GetPluginConfig() as Config ?? new Config();
             
@@ -104,15 +110,7 @@ namespace PixelPerfect
                     // Only the 21-slot pre-7.0 layout is shifted; any other length is fixed up by NormalizeJobs.
                     if (doodle.JobsBool is not { Length: 21 }) continue;
 
-                    doodle.JobsBool = AddElementToArray(doodle.JobsBool, false);
-                    doodle.JobsBool = AddElementToArray(doodle.JobsBool, false);
-                    doodle.JobsBool[22] = doodle.JobsBool[20];//Add in PCT
-                    for (int i = 19; i >= 14; i--)//Add in VPR; copy backwards so the in-place shift does not smear
-                    {
-                        doodle.JobsBool[i + 1] = doodle.JobsBool[i];
-                    }
-                    doodle.JobsBool[14] = false;
-                    doodle.JobsBool[21] = false;
+                    doodle.JobsBool = JobMigration.MigrateJobs21To23(doodle.JobsBool);
                 }
                      
                     SaveConfig();
@@ -149,6 +147,8 @@ namespace PixelPerfect
                 NormalizeJobs(doodle);
             }
 
+            _lastSavedSnapshot = ConfigSnapshot();
+
             _editorScale = 4f;
             _selected = -1;
 
@@ -176,6 +176,16 @@ namespace PixelPerfect
             _pi.UiBuilder.Draw -= DrawEditor;
             _pi.UiBuilder.OpenMainUi -= ConfigWindow;
             _cm.RemoveHandler("/pp");
+
+            // Dispose 不保證在繪製執行緒上；Draw 已退訂，序列化仍可能撞上最後一次 Draw，失敗只記一行。
+            try
+            {
+                SaveIfChanged();
+            }
+            catch (Exception ex)
+            {
+                _log.Information(ex, "Could not save the configuration while unloading");
+            }
         }
 
         private void Command(string command, string arguments)
@@ -224,20 +234,7 @@ namespace PixelPerfect
             _configuration.DoodleBag = _doodleBag;
             _configuration.Bitch = _bitch;
             _pi.SavePluginConfig(_configuration);
-        }
-
-        static bool[] AddElementToArray(bool[] array, bool element)
-        {
-            // Create a new array with increased size
-            bool[] newArray = new bool[array.Length + 1];
-
-            // Copy existing elements to the new array
-            Array.Copy(array, newArray, array.Length);
-
-            // Add the new element to the end of the new array
-            newArray[newArray.Length - 1] = element;
-
-            return newArray;
+            _lastSavedSnapshot = ConfigSnapshot();
         }
         private void DrawConeWorld(IGameObject actor, float radius, int numSegments, float thicc, uint colour, bool offset, bool rotateOffset, Vector4 off, bool north, bool fill, bool target, float zed)
         {

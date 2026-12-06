@@ -4,7 +4,9 @@ using Dalamud.Bindings.ImGui;
 using System.Numerics;
 using System.Collections.Generic;
 using System.Text;
+using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Dalamud.Interface.ImGuiNotification;
 
 
@@ -13,6 +15,36 @@ namespace PixelPerfect;
 public partial class PixelPerfect
 {
     private void DrawConfig()
+    {
+        DrawConfigWindows();
+        SaveCheckpoint();
+    }
+
+    // 關設定視窗（X、Close、/pp、主介面按鈕）、編輯器放下端點、設定視窗開著時每 100 幀：內容有變才寫檔。
+    private void SaveCheckpoint()
+    {
+        if (_config) _framesSinceCheck++;
+
+        var checkpoint = SaveSchedule.IsCheckpoint(_wasConfigOpen, _config, _wasGrabbed, _grabbed, _framesSinceCheck);
+        _wasConfigOpen = _config;
+        _wasGrabbed = _grabbed;
+        if (!checkpoint) return;
+
+        _framesSinceCheck = 0;
+        SaveIfChanged();
+    }
+
+    private void SaveIfChanged()
+    {
+        if (SaveSchedule.HasChanged(ConfigSnapshot(), _lastSavedSnapshot))
+        {
+            SaveConfig();
+        }
+    }
+
+    private string ConfigSnapshot() => (_bitch ? "1" : "0") + JsonConvert.SerializeObject(_doodleBag);
+
+    private void DrawConfigWindows()
     {
         if (_firstTime && !_bitch)
         {
@@ -172,6 +204,11 @@ public partial class PixelPerfect
                         var jsonBytes = Convert.FromBase64String(base64);
                         var json = Encoding.UTF8.GetString(jsonBytes);
                         var bag = JsonConvert.DeserializeObject<List<Drawing>>(json);
+                        if (bag != null)
+                        {
+                            MigrateImportedJobs(bag, JArray.Parse(json));
+                        }
+
                         bag?.RemoveAll(d => d == null);
                         if (bag == null || bag.Count == 0)
                         {
@@ -466,13 +503,6 @@ public partial class PixelPerfect
             ImGui.PopStyleVar();
             ImGui.End();
 
-            if (_dirtyHack > 100)
-            {
-                SaveConfig();
-                _dirtyHack = 0;
-            }
-
-            _dirtyHack++;
             if (deleteNum != -1)
             {
                 _doodleBag.RemoveAt(deleteNum);
@@ -489,6 +519,20 @@ public partial class PixelPerfect
             {
                 _doodleBag.Insert(moveNum + 1, doodleA);
             }
+        }
+    }
+
+    // 匯入不看設定版本、只看陣列長度：21 格舊字串照建構子的遷移搬位；沒有 JobsBool 鍵的 pre-v4 字串由 Job 重建。
+    private static void MigrateImportedJobs(List<Drawing> bag, JArray raw)
+    {
+        for (var i = 0; i < bag.Count && i < raw.Count; i++)
+        {
+            var doodle = bag[i];
+            if (doodle == null) continue;
+
+            var hadJobsBoolKey = raw[i] is JObject obj
+                                 && obj.Properties().Any(p => string.Equals(p.Name, nameof(Drawing.JobsBool), StringComparison.OrdinalIgnoreCase));
+            doodle.JobsBool = JobMigration.ForImport(doodle.JobsBool, hadJobsBoolKey, doodle.Job)!;
         }
     }
 
