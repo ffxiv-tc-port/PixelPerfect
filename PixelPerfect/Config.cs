@@ -7,6 +7,7 @@ using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Dalamud.Interface.ImGuiNotification;
+using TcUiKit;
 
 
 namespace PixelPerfect;
@@ -76,9 +77,9 @@ public partial class PixelPerfect
             {
                 var number2 = 0;
                 ImGui.Checkbox("Hide Updates".Loc(), ref _bitch);
-                if (ImGui.IsItemHovered())
+                if (TcUi.Hovered())
                 {
-                    ImGui.SetTooltip("Never show any messages.".Loc());
+                    TcUi.Tooltip("Never show any messages.".Loc());
                 }
 
                 ImGui.Separator();
@@ -91,39 +92,39 @@ public partial class PixelPerfect
 
                     var name = doodle.Name;
                     ImGui.Checkbox("Enable".Loc() + $" ##{number2}", ref enabled);
-                    if (ImGui.IsItemHovered())
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Turn the doodle on/off entirely".Loc());
+                        TcUi.Tooltip("Turn the doodle on/off entirely".Loc());
                     }
 
                     ImGui.SameLine();
                     ImGui.Checkbox("Combat".Loc() + $" ##{number2}", ref combat);
-                    if (ImGui.IsItemHovered())
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Only show when engaged in combat".Loc());
+                        TcUi.Tooltip("Only show when engaged in combat".Loc());
                     }
 
                     ImGui.SameLine();
                     ImGui.Checkbox("Instance".Loc() + $" ##{number2}", ref instance);
-                    if (ImGui.IsItemHovered())
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Only show when in an instance (a dungeon/raid etc)".Loc());
+                        TcUi.Tooltip("Only show when in an instance (a dungeon/raid etc)".Loc());
                     }
 
                     ImGui.SameLine();
                     ImGui.Checkbox("Unsheathed".Loc() + $" ##{number2}", ref unsheathed);
-                    if (ImGui.IsItemHovered())
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Only show when your weapon is unsheathed".Loc());
+                        TcUi.Tooltip("Only show when your weapon is unsheathed".Loc());
                     }
 
                     ImGui.SameLine();
                     ImGui.PushItemWidth(Px(150));
                     // 上限是 UTF-8 位元組數：中文一字 3 位元組。
                     ImGui.InputText("Name".Loc() + $"##{number2}", ref name, 64);
-                    if (ImGui.IsItemHovered())
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Name the doodle!".Loc());
+                        TcUi.Tooltip("Name the doodle!".Loc());
                     }
 
                     ImGui.PopItemWidth();
@@ -154,9 +155,9 @@ public partial class PixelPerfect
                         deleteNum = number2;
                     }
 
-                    if (ImGui.IsItemHovered())
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Delete the doodle".Loc());
+                        TcUi.Tooltip("Delete the doodle".Loc());
                     }
 
                     number2++;
@@ -179,9 +180,6 @@ public partial class PixelPerfect
                 }
 
                 ImGui.Separator();
-                ImGui.TextWrapped("You can export and import your doodles to share, by using the buttons below.".Loc());
-                ImGui.TextWrapped(
-                    "Either export your current doodles to your clipboard, and then share the string with your friends, or import a currently copied exported string into your own doodles, by using the import button!".Loc());
                 if (ImGui.Button("Export".Loc()))
                 {
                     var json = JsonConvert.SerializeObject(this._doodleBag);
@@ -190,9 +188,9 @@ public partial class PixelPerfect
                     this.AddNotification("Copied to clipboard".Loc(), NotificationType.Info);
                 }
 
-                if (ImGui.IsItemHovered())
+                if (TcUi.Hovered())
                 {
-                    ImGui.SetTooltip("Exports your current Doodles to your clipboard for sharing!".Loc());
+                    TcUi.Tooltip("Exports your current Doodles to your clipboard for sharing!".Loc());
                 }
 
                 ImGui.SameLine();
@@ -235,9 +233,18 @@ public partial class PixelPerfect
                     }
                 }
 
-                if (ImGui.IsItemHovered())
+                if (TcUi.Hovered())
                 {
-                    ImGui.SetTooltip("Imports your current clipboard to your Doodles!".Loc());
+                    TcUi.Tooltip("Imports your current clipboard to your Doodles!".Loc());
+                }
+
+                if (TcUi.InfoMarker())
+                {
+                    using var tip = TcUi.BeginTooltip();
+                    ImGui.TextUnformatted("You can export and import your doodles to share, by using the buttons below.".Loc());
+                    ImGui.Spacing();
+                    ImGui.TextUnformatted(
+                        "Either export your current doodles to your clipboard, and then share the string with your friends, or import a currently copied exported string into your own doodles, by using the import button!".Loc());
                 }
 
                 ImGui.EndTabItem();
@@ -318,9 +325,9 @@ public partial class PixelPerfect
                     if (type == 1) //line
                     {
                         ImGui.Checkbox("Locked North".Loc() + $" ##{number}", ref north);
-                        if (ImGui.IsItemHovered())
+                        if (TcUi.Hovered())
                         {
-                            ImGui.SetTooltip("Otherwise, player relative".Loc());
+                            TcUi.Tooltip("Otherwise, player relative".Loc());
                         }
                         ImGui.Checkbox("Z".Loc() + $"##{number}", ref zedding);
                         if (zedding)
@@ -359,9 +366,9 @@ public partial class PixelPerfect
                         }
 
                         ImGui.Checkbox("Locked North".Loc() + $" ##{number}", ref north);
-                        if (ImGui.IsItemHovered())
+                        if (TcUi.Hovered())
                         {
-                            ImGui.SetTooltip("Otherwise, player relative".Loc());
+                            TcUi.Tooltip("Otherwise, player relative".Loc());
                         }
 
                         if (offset)
@@ -409,9 +416,9 @@ public partial class PixelPerfect
                         }
 
                         ImGui.Checkbox("Locked North".Loc() + $" ##{number}", ref north);
-                        if (ImGui.IsItemHovered())
+                        if (TcUi.Hovered())
                         {
-                            ImGui.SetTooltip("Otherwise, player relative".Loc());
+                            TcUi.Tooltip("Otherwise, player relative".Loc());
                         }
                         ImGui.InputFloat("Radius".Loc() + $"##{number}", ref radius, 0.1f, 1f);
                         ImGui.InputInt("Degrees".Loc() + $" ##{number}", ref segments, 1, 10);

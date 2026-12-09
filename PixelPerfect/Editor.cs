@@ -1,6 +1,7 @@
 ﻿using System;
 using Dalamud.Bindings.ImGui;
 using System.Numerics;
+using TcUiKit;
 
 namespace PixelPerfect
 {
@@ -18,7 +19,7 @@ namespace PixelPerfect
                 ImGui.Begin("Pixel Perfect Editor".Loc(), ref _editor);
                 ImGui.PushItemWidth(Px(100));
                 ImGui.InputFloat("Scale".Loc(), ref _editorScale, 0.1f, 1f);
-                if (ImGui.IsItemHovered()) { ImGui.SetTooltip("Each box is 1 Yalm by 1 Yalm".Loc()); }
+                if (TcUi.Hovered()) { TcUi.Tooltip("Each box is 1 Yalm by 1 Yalm".Loc()); }
                 ImGui.PopItemWidth();
                 if (_editorScale <= 0.1f) _editorScale = 0.1f;
 
