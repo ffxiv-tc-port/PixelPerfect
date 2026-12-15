@@ -27,16 +27,21 @@ namespace PixelPerfect
         private readonly IDalamudPluginInterface _pi;
         private readonly ICommandManager _cm;
         private readonly IObjectTable _ot;
+        private readonly IClientState _cs;
         private readonly IFramework _fw;
         private readonly IGameGui _gui;
         private readonly ICondition _condition;
         private readonly INotificationManager _nm;
+        private readonly IPluginLog _log;
         private readonly Config _configuration;
         private bool _config;
         private bool _editor;
         private bool _firstTime;
         private bool _editorHelp;
-        private int _dirtyHack;
+        private int _framesSinceCheck;
+        private bool _wasConfigOpen;
+        private int _wasGrabbed = SaveSchedule.NotGrabbed;
+        private string? _lastSavedSnapshot;
         private readonly string[] _doodleOptions;
         private readonly string[] _doodleJobs;
         private readonly uint[] _doodleJobsUint;
@@ -55,9 +60,13 @@ namespace PixelPerfect
             IGameGui gameGui,
             ICondition condition,
             INotificationManager notificationManager,
-            IObjectTable objectTable
+            IObjectTable objectTable,
+            IClientState clientState,
+            IPluginLog log
         )
         {
+            Localization.Init(pluginInterface.AssemblyLocation.DirectoryName);
+
             _pi = pluginInterface;
             _cm = commandManager;
             _fw = framework;
@@ -65,8 +74,11 @@ namespace PixelPerfect
             _condition = condition;
             _nm = notificationManager;
             _ot = objectTable;
+            _cs = clientState;
+            _log = log;
 
             _configuration = pluginInterface.GetPluginConfig() as Config ?? new Config();
+            _configuration.RestoreNullFields();
             
             _bitch= _configuration.Bitch;
 
@@ -80,7 +92,7 @@ namespace PixelPerfect
                 _configuration.Version = 4;
                 foreach(var doodle in _doodleBag)
                 {
-                    if (doodle.Job > 0)
+                    if (doodle.Job > 0 && doodle.JobsBool != null && doodle.Job < doodle.JobsBool.Length)
                     {
                         doodle.JobsBool[0] = false;
                         doodle.JobsBool[doodle.Job] = true;
@@ -96,17 +108,10 @@ namespace PixelPerfect
                 _configuration.Version = 7;
                 foreach (var doodle in _doodleBag)
                 {
-                    doodle.JobsBool = AddElementToArray(doodle.JobsBool, false);
-                    doodle.JobsBool = AddElementToArray(doodle.JobsBool, false);
-                    bool[] JobTemp = doodle.JobsBool;
-                    JobTemp[22] = doodle.JobsBool[20];//Add in PCT
-                    for(int i = 14; i < 20;i++)//Add in VPR
-                    {
-                        JobTemp[i + 1] = doodle.JobsBool[i];
-                    }
-                    JobTemp[14] = false;
-                    JobTemp[21] = false;
-                    doodle.JobsBool = JobTemp;
+                    // Only the 21-slot pre-7.0 layout is shifted; any other length is fixed up by NormalizeJobs.
+                    if (doodle.JobsBool is not { Length: 21 }) continue;
+
+                    doodle.JobsBool = JobMigration.MigrateJobs21To23(doodle.JobsBool);
                 }
                      
                     SaveConfig();
@@ -120,9 +125,9 @@ namespace PixelPerfect
                 if (!_bitch) { _update = true; }
             }
 
-            _doodleOptions = new[]{ "Ring","Line","Dot","Dashed Ring","Cone"};
+            _doodleOptions = new[]{ "Ring".Loc(), "Line".Loc(), "Dot".Loc(), "Dashed Ring".Loc(), "Cone".Loc() };
             _doodleJobs = new[] {
-                "All",
+                "All".Loc(),
                 "PLD", "WAR", "DRK", "GNB",
                 "WHM", "SCH", "AST", "SGE",
                 "MNK", "DRG", "NIN", "SAM", "RPR", "VPR",
@@ -137,7 +142,13 @@ namespace PixelPerfect
                 23, 31, 38,
                 25, 27, 35,42,
                 36 };
-            
+
+            foreach (var doodle in _doodleBag)
+            {
+                NormalizeJobs(doodle);
+            }
+
+            _lastSavedSnapshot = ConfigSnapshot();
 
             _editorScale = 4f;
             _selected = -1;
@@ -149,7 +160,7 @@ namespace PixelPerfect
             //luginInterface.UiBuilder.OpenConfigUi += ConfigWindow;
             commandManager.AddHandler("/pp", new CommandInfo(Command)
             {
-                HelpMessage = "Pixel Perfect config."
+                HelpMessage = "Pixel Perfect config.".Loc()
             }) ;
         }
 
@@ -164,8 +175,18 @@ namespace PixelPerfect
             _pi.UiBuilder.Draw -= DrawConfig;
             _pi.UiBuilder.Draw -= DrawDoodles;
             _pi.UiBuilder.Draw -= DrawEditor;
-            _pi.UiBuilder.OpenConfigUi -= ConfigWindow;
+            _pi.UiBuilder.OpenMainUi -= ConfigWindow;
             _cm.RemoveHandler("/pp");
+
+            // Dispose 不保證在繪製執行緒上；Draw 已退訂，序列化仍可能撞上最後一次 Draw，失敗只記一行。
+            try
+            {
+                SaveIfChanged();
+            }
+            catch (Exception ex)
+            {
+                _log.Information(ex, "Could not save the configuration while unloading");
+            }
         }
 
         private void Command(string command, string arguments)
@@ -176,21 +197,40 @@ namespace PixelPerfect
 
         private bool CheckJob(uint jobUint, bool[] jobList)
         {
+            // 每個圖形的職業陣列都跟職業表一樣長（載入與匯入時由 NormalizeJobs 整理）。
             var check = jobList[0];
-            var loop = 0;
-            foreach(var job in jobList )
+            for (var i = 0; i < jobList.Length; i++)
             {
-                if ( job )
+                if (jobList[i] && _doodleJobsUint[i] == jobUint)
                 {
-                    if (_doodleJobsUint[loop] == jobUint)
-                    {
-                        check = true;
-                    }
+                    check = true;
                 }
-                loop++;
             }
 
             return check;
+        }
+
+        // 版面常數依字級縮放（本插件用原生 ImGui.Begin，Dalamud 不會再乘 GlobalScale）。編輯器的碼對像素比例尺不經這裡。
+        private static float Px(float pixels) => pixels * ImGui.GetFontSize() / 16f;
+
+        private static Vector2 Px(Vector2 pixels) => pixels * (ImGui.GetFontSize() / 16f);
+
+        // Resizes JobsBool to the current job list; null becomes "All" (index 0) only.
+        private void NormalizeJobs(Drawing doodle)
+        {
+            var length = _doodleJobs.Length;
+            if (doodle.JobsBool == null)
+            {
+                doodle.JobsBool = new bool[length];
+                doodle.JobsBool[0] = true;
+                return;
+            }
+
+            if (doodle.JobsBool.Length == length) return;
+
+            var resized = new bool[length];
+            Array.Copy(doodle.JobsBool, resized, Math.Min(doodle.JobsBool.Length, length));
+            doodle.JobsBool = resized;
         }
         
         private void SaveConfig()
@@ -198,20 +238,7 @@ namespace PixelPerfect
             _configuration.DoodleBag = _doodleBag;
             _configuration.Bitch = _bitch;
             _pi.SavePluginConfig(_configuration);
-        }
-
-        static bool[] AddElementToArray(bool[] array, bool element)
-        {
-            // Create a new array with increased size
-            bool[] newArray = new bool[array.Length + 1];
-
-            // Copy existing elements to the new array
-            Array.Copy(array, newArray, array.Length);
-
-            // Add the new element to the end of the new array
-            newArray[newArray.Length - 1] = element;
-
-            return newArray;
+            _lastSavedSnapshot = ConfigSnapshot();
         }
         private void DrawConeWorld(IGameObject actor, float radius, int numSegments, float thicc, uint colour, bool offset, bool rotateOffset, Vector4 off, bool north, bool fill, bool target, float zed)
         {
@@ -346,9 +373,16 @@ namespace PixelPerfect
 
     public class Config : IPluginConfiguration
     {
-        public int Version { get; set; } = 5;
+        public int Version { get; set; } = 7;
         public bool Bitch { get; set; }
         public List<Drawing> DoodleBag { get; set; } = new();
+
+        // 設定檔明寫 null 時，反序列化會蓋掉初始值。職業陣列的 null 由 NormalizeJobs 補。
+        internal void RestoreNullFields()
+        {
+            DoodleBag ??= new();
+            DoodleBag.RemoveAll(doodle => doodle == null);
+        }
     }
 
     public enum JobIds : uint

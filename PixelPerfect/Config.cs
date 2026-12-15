@@ -1,11 +1,13 @@
-﻿using System;
-using System.Diagnostics;
+using System;
 using Dalamud.Bindings.ImGui;
 using System.Numerics;
 using System.Collections.Generic;
 using System.Text;
+using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Dalamud.Interface.ImGuiNotification;
+using TcUiKit;
 
 
 namespace PixelPerfect;
@@ -14,17 +16,48 @@ public partial class PixelPerfect
 {
     private void DrawConfig()
     {
+        DrawConfigWindows();
+        SaveCheckpoint();
+    }
+
+    // 關設定視窗（X、Close、/pp、主介面按鈕）、編輯器放下端點、設定視窗開著時每 100 幀：內容有變才寫檔。
+    private void SaveCheckpoint()
+    {
+        if (_config) _framesSinceCheck++;
+
+        var checkpoint = SaveSchedule.IsCheckpoint(_wasConfigOpen, _config, _wasGrabbed, _grabbed, _framesSinceCheck);
+        _wasConfigOpen = _config;
+        _wasGrabbed = _grabbed;
+        if (!checkpoint) return;
+
+        _framesSinceCheck = 0;
+        SaveIfChanged();
+    }
+
+    private void SaveIfChanged()
+    {
+        if (SaveSchedule.HasChanged(ConfigSnapshot(), _lastSavedSnapshot))
+        {
+            SaveConfig();
+        }
+    }
+
+    private string ConfigSnapshot() => (_bitch ? "1" : "0") + JsonConvert.SerializeObject(_doodleBag);
+
+    private void DrawConfigWindows()
+    {
         if (_firstTime && !_bitch)
         {
-            ImGui.SetNextWindowSize(new Vector2(500, 500), ImGuiCond.FirstUseEver);
-            ImGui.Begin("Welcome to Pixel Perfect!", ref _firstTime);
-            ImGui.TextWrapped("Hey, and thanks for installing my plugin!");
+            ImGui.SetNextWindowSize(Px(new Vector2(500, 500)), ImGuiCond.FirstUseEver);
+            ImGui.Begin("Welcome to Pixel Perfect!".Loc(), ref _firstTime);
+            ImGui.TextWrapped("Hey, and thanks for installing my plugin!".Loc());
             ImGui.Text("");
-            ImGui.TextWrapped("Use the config menu, and add a doodle to get started.");
-            if (ImGui.Button("Open Config"))
+            ImGui.TextWrapped("Use the config menu, and add a doodle to get started.".Loc());
+            if (ImGui.Button("Open Config".Loc()))
             {
                 _config = true;
             }
+            ImGui.End();
         }
 
         var deleteNum = -1;
@@ -33,19 +66,20 @@ public partial class PixelPerfect
 
         if (_config)
         {
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, new Vector2(750, 650));
-            ImGui.SetNextWindowSize(new Vector2(750, 650), ImGuiCond.FirstUseEver);
-            ImGui.Begin("Pixel Perfect Config", ref _config);
+            var configSize = Px(new Vector2(750, 650));
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, configSize);
+            ImGui.SetNextWindowSize(configSize, ImGuiCond.FirstUseEver);
+            ImGui.Begin("Pixel Perfect Config".Loc(), ref _config);
 
             ImGui.BeginTabBar("Config Tabs");
 
-            if (ImGui.BeginTabItem("Config##Doodles"))
+            if (ImGui.BeginTabItem("Config".Loc() + "##Doodles"))
             {
                 var number2 = 0;
-                ImGui.Checkbox("Hide Updates", ref _bitch);
-                if (ImGui.IsItemHovered())
+                ImGui.Checkbox("Hide Updates".Loc(), ref _bitch);
+                if (TcUi.Hovered())
                 {
-                    ImGui.SetTooltip("Never show any messages.");
+                    TcUi.Tooltip("Never show any messages.".Loc());
                 }
 
                 ImGui.Separator();
@@ -57,39 +91,40 @@ public partial class PixelPerfect
                     var unsheathed = doodle.Unsheathed;
 
                     var name = doodle.Name;
-                    ImGui.Checkbox($"Enable ##{number2}", ref enabled);
-                    if (ImGui.IsItemHovered())
+                    ImGui.Checkbox("Enable".Loc() + $" ##{number2}", ref enabled);
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Turn the doodle on/off entirely");
+                        TcUi.Tooltip("Turn the doodle on/off entirely".Loc());
                     }
 
                     ImGui.SameLine();
-                    ImGui.Checkbox($"Combat ##{number2}", ref combat);
-                    if (ImGui.IsItemHovered())
+                    ImGui.Checkbox("Combat".Loc() + $" ##{number2}", ref combat);
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Only show when engaged in combat");
+                        TcUi.Tooltip("Only show when engaged in combat".Loc());
                     }
 
                     ImGui.SameLine();
-                    ImGui.Checkbox($"Instance ##{number2}", ref instance);
-                    if (ImGui.IsItemHovered())
+                    ImGui.Checkbox("Instance".Loc() + $" ##{number2}", ref instance);
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Only show when in an instance (a dungeon/raid etc)");
+                        TcUi.Tooltip("Only show when in an instance (a dungeon/raid etc)".Loc());
                     }
 
                     ImGui.SameLine();
-                    ImGui.Checkbox($"Unsheathed ##{number2}", ref unsheathed);
-                    if (ImGui.IsItemHovered())
+                    ImGui.Checkbox("Unsheathed".Loc() + $" ##{number2}", ref unsheathed);
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Only show when your weapon is unsheathed");
+                        TcUi.Tooltip("Only show when your weapon is unsheathed".Loc());
                     }
 
                     ImGui.SameLine();
-                    ImGui.PushItemWidth(150);
-                    ImGui.InputText($"Name##{number2}", ref name, 20);
-                    if (ImGui.IsItemHovered())
+                    ImGui.PushItemWidth(Px(150));
+                    // 上限是 UTF-8 位元組數：中文一字 3 位元組。
+                    ImGui.InputText("Name".Loc() + $"##{number2}", ref name, 64);
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Name the doodle!");
+                        TcUi.Tooltip("Name the doodle!".Loc());
                     }
 
                     ImGui.PopItemWidth();
@@ -115,14 +150,14 @@ public partial class PixelPerfect
                         ImGui.SameLine();
                     }
 
-                    if (ImGui.Button($"Delete##{number2}"))
+                    if (ImGui.Button("Delete".Loc() + $"##{number2}"))
                     {
                         deleteNum = number2;
                     }
 
-                    if (ImGui.IsItemHovered())
+                    if (TcUi.Hovered())
                     {
-                        ImGui.SetTooltip("Delete the doodle");
+                        TcUi.Tooltip("Delete the doodle".Loc());
                     }
 
                     number2++;
@@ -134,36 +169,33 @@ public partial class PixelPerfect
                 }
 
                 ImGui.Separator();
-                if (ImGui.Button("Add Doodle"))
+                if (ImGui.Button("Add Doodle".Loc()))
                 {
                     _doodleBag.Add(new Drawing());
                 }
 
-                if (ImGui.Button("Show Editor"))
+                if (ImGui.Button("Show Editor".Loc()))
                 {
                     _editor = !_editor;
                 }
 
                 ImGui.Separator();
-                ImGui.TextWrapped("You can export and import your doodles to share, by using the buttons below.");
-                ImGui.TextWrapped(
-                    "Either export your current doodles to your clipboard, and then share the string with your friends, or import a currently copied exported string into your own doodles, by using the import button!");
-                if (ImGui.Button("Export"))
+                if (ImGui.Button("Export".Loc()))
                 {
                     var json = JsonConvert.SerializeObject(this._doodleBag);
                     var base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
                     ImGui.SetClipboardText(base64);
-                    this.AddNotification("Copied to clipboard", NotificationType.Info);
+                    this.AddNotification("Copied to clipboard".Loc(), NotificationType.Info);
                 }
 
-                if (ImGui.IsItemHovered())
+                if (TcUi.Hovered())
                 {
-                    ImGui.SetTooltip("Exports your current Doodles to your clipboard for sharing!");
+                    TcUi.Tooltip("Exports your current Doodles to your clipboard for sharing!".Loc());
                 }
 
                 ImGui.SameLine();
 
-                if (ImGui.Button("Import from Clipboard"))
+                if (ImGui.Button("Import from Clipboard".Loc()))
                 {
                     try
                     {
@@ -171,19 +203,48 @@ public partial class PixelPerfect
                         var jsonBytes = Convert.FromBase64String(base64);
                         var json = Encoding.UTF8.GetString(jsonBytes);
                         var bag = JsonConvert.DeserializeObject<List<Drawing>>(json);
-                        _doodleBag.AddRange(bag);
-                        SaveConfig();
-                        this.AddNotification("Imported successfully", NotificationType.Success);
+                        if (bag != null)
+                        {
+                            MigrateImportedJobs(bag, JArray.Parse(json));
+                        }
+
+                        bag?.RemoveAll(d => d == null);
+                        if (bag == null || bag.Count == 0)
+                        {
+                            this.AddNotification("No doodles found in the clipboard".Loc(), NotificationType.Error);
+                        }
+                        else
+                        {
+                            // Same bounds the doodle tab enforces; an unbounded Segments loops every frame.
+                            foreach (var doodle in bag)
+                            {
+                                NormalizeJobs(doodle);
+                                doodle.Segments = Math.Clamp(doodle.Segments, 4, 1000);
+                            }
+
+                            _doodleBag.AddRange(bag);
+                            SaveConfig();
+                            this.AddNotification("Imported successfully".Loc(), NotificationType.Success);
+                        }
                     }
                     catch
                     {
-                        this.AddNotification("Could not import", NotificationType.Error);
+                        this.AddNotification("Could not import".Loc(), NotificationType.Error);
                     }
                 }
 
-                if (ImGui.IsItemHovered())
+                if (TcUi.Hovered())
                 {
-                    ImGui.SetTooltip("Imports your current clipboard to your Doodles!");
+                    TcUi.Tooltip("Imports your current clipboard to your Doodles!".Loc());
+                }
+
+                if (TcUi.InfoMarker())
+                {
+                    using var tip = TcUi.BeginTooltip();
+                    ImGui.TextUnformatted("You can export and import your doodles to share, by using the buttons below.".Loc());
+                    ImGui.Spacing();
+                    ImGui.TextUnformatted(
+                        "Either export your current doodles to your clipboard, and then share the string with your friends, or import a currently copied exported string into your own doodles, by using the import button!".Loc());
                 }
 
                 ImGui.EndTabItem();
@@ -218,14 +279,13 @@ public partial class PixelPerfect
                     var outline = doodle.Outline;
                     var outlineColour = doodle.OutlineColour;
 
-                    ImGui.PushItemWidth(300);
-                    ImGui.Combo($"Type ##{number}", ref type, _doodleOptions, _doodleOptions.Length);
-                    ImGui.ColorEdit4($"Colour ##{number}", ref colour, ImGuiColorEditFlags.NoInputs);
-                    if (ImGui.TreeNode($"Jobs##{number}"))
+                    ImGui.PushItemWidth(Px(300));
+                    ImGui.Combo("Type".Loc() + $" ##{number}", ref type, _doodleOptions, _doodleOptions.Length);
+                    ImGui.ColorEdit4("Colour".Loc() + $" ##{number}", ref colour, ImGuiColorEditFlags.NoInputs);
+                    if (ImGui.TreeNode("Jobs".Loc() + $"##{number}"))
                     {
-                        var loop = 0;
                         ImGui.Columns(6);
-                        foreach (var jobb in doodle.JobsBool)
+                        for (var loop = 0; loop < jobsBool.Length; loop++)
                         {
                             ImGui.Checkbox($"{_doodleJobs[loop]}", ref jobsBool[loop]);
 
@@ -233,50 +293,48 @@ public partial class PixelPerfect
                             {
                                 ImGui.NextColumn();
                             }
-
-                            loop++;
                         }
 
                         ImGui.Columns(1);
                         ImGui.TreePop();
                     }
 
-                    ImGui.InputFloat($"Thickness ##{number}", ref thickness, 0.1f, 1f);
+                    ImGui.InputFloat("Thickness".Loc() + $" ##{number}", ref thickness, 0.1f, 1f);
 
                     if (type == 0) //ring
                     {
-                        ImGui.InputFloat($"Radius##{number}", ref radius, 0.1f, 1f);
-                        ImGui.InputInt($"Segments ##{number}", ref segments, 1, 10);
-                        ImGui.Checkbox($"Offset##{number}", ref offset);
-                        ImGui.Checkbox($"Fill##{number}", ref filled);
-                        ImGui.Checkbox($"Z##{number}", ref zedding);
+                        ImGui.InputFloat("Radius".Loc() + $"##{number}", ref radius, 0.1f, 1f);
+                        ImGui.InputInt("Segments".Loc() + $" ##{number}", ref segments, 1, 10);
+                        ImGui.Checkbox("Offset".Loc() + $"##{number}", ref offset);
+                        ImGui.Checkbox("Fill".Loc() + $"##{number}", ref filled);
+                        ImGui.Checkbox("Z".Loc() + $"##{number}", ref zedding);
                         if (zedding)
                         {
-                            ImGui.InputFloat($"Z-value##{number}", ref zed, 0.01f, 0.1f);
+                            ImGui.InputFloat("Z-value".Loc() + $"##{number}", ref zed, 0.01f, 0.1f);
                         }
                         if (offset)
                         {
                             ImGui.SameLine();
-                            ImGui.Checkbox($"Rotate##{number}", ref rotateOffset);
-                            ImGui.InputFloat($"Offset X##{number}", ref x1, 0.1f, 1f);
-                            ImGui.InputFloat($"Offset Y##{number}", ref z1, 0.1f, 1f);
+                            ImGui.Checkbox("Rotate".Loc() + $"##{number}", ref rotateOffset);
+                            ImGui.InputFloat("Offset X".Loc() + $"##{number}", ref x1, 0.1f, 1f);
+                            ImGui.InputFloat("Offset Y".Loc() + $"##{number}", ref z1, 0.1f, 1f);
                         }
                     }
 
                     if (type == 1) //line
                     {
-                        ImGui.Checkbox($"Locked North ##{number}", ref north);
-                        if (ImGui.IsItemHovered())
+                        ImGui.Checkbox("Locked North".Loc() + $" ##{number}", ref north);
+                        if (TcUi.Hovered())
                         {
-                            ImGui.SetTooltip("Otherwise, player relative");
+                            TcUi.Tooltip("Otherwise, player relative".Loc());
                         }
-                        ImGui.Checkbox($"Z##{number}", ref zedding);
+                        ImGui.Checkbox("Z".Loc() + $"##{number}", ref zedding);
                         if (zedding)
                         {
-                            ImGui.InputFloat($"Z-value##{number}", ref zed, 0.01f, 0.1f);
+                            ImGui.InputFloat("Z-value".Loc() + $"##{number}", ref zed, 0.01f, 0.1f);
                         }
 
-                        ImGui.PushItemWidth(100);
+                        ImGui.PushItemWidth(Px(100));
                         ImGui.InputFloat($"X 1##{number}", ref x1, 0.1f, 1f);
                         ImGui.SameLine();
                         ImGui.InputFloat($"Y 1##{number}", ref z1, 0.1f, 1f);
@@ -288,60 +346,60 @@ public partial class PixelPerfect
 
                     if (type == 2) //dot
                     {
-                        ImGui.InputFloat($"Radius##{number}", ref radius, 0.1f, 1f);
-                        ImGui.InputInt($"Segments ##{number}", ref segments, 1, 10);
-                        ImGui.Checkbox($"Filled##{number}", ref filled);
+                        ImGui.InputFloat("Radius".Loc() + $"##{number}", ref radius, 0.1f, 1f);
+                        ImGui.InputInt("Segments".Loc() + $" ##{number}", ref segments, 1, 10);
+                        ImGui.Checkbox("Filled".Loc() + $"##{number}", ref filled);
                         ImGui.SameLine();
-                        ImGui.Checkbox($"Offset##{number}", ref offset);
+                        ImGui.Checkbox("Offset".Loc() + $"##{number}", ref offset);
                         ImGui.SameLine();
-                        ImGui.Checkbox($"Outline##{number}", ref outline);
+                        ImGui.Checkbox("Outline".Loc() + $"##{number}", ref outline);
                         if (outline)
                         {
-                            ImGui.ColorEdit4($"Outline Colour ##{number}", ref outlineColour,
+                            ImGui.ColorEdit4("Outline Colour".Loc() + $" ##{number}", ref outlineColour,
                                 ImGuiColorEditFlags.NoInputs);
                         }
-                        ImGui.Checkbox($"Z##{number}", ref zedding);
+                        ImGui.Checkbox("Z".Loc() + $"##{number}", ref zedding);
                         if (zedding)
                         {
-                            ImGui.InputFloat($"Z-value##{number}", ref zed, 0.01f, 0.1f);
+                            ImGui.InputFloat("Z-value".Loc() + $"##{number}", ref zed, 0.01f, 0.1f);
                         }
 
-                        ImGui.Checkbox($"Locked North ##{number}", ref north);
-                        if (ImGui.IsItemHovered())
+                        ImGui.Checkbox("Locked North".Loc() + $" ##{number}", ref north);
+                        if (TcUi.Hovered())
                         {
-                            ImGui.SetTooltip("Otherwise, player relative");
+                            TcUi.Tooltip("Otherwise, player relative".Loc());
                         }
 
                         if (offset)
                         {
-                            ImGui.Checkbox($"Rotate offset relative to player##{number}", ref rotateOffset);
-                            ImGui.InputFloat($"Offset X##{number}", ref x1, 0.1f, 1f);
-                            ImGui.InputFloat($"Offset Y##{number}", ref z1, 0.1f, 1f);
+                            ImGui.Checkbox("Rotate offset relative to player".Loc() + $"##{number}", ref rotateOffset);
+                            ImGui.InputFloat("Offset X".Loc() + $"##{number}", ref x1, 0.1f, 1f);
+                            ImGui.InputFloat("Offset Y".Loc() + $"##{number}", ref z1, 0.1f, 1f);
                         }
 
                         if (!north)
                         {
-                            ImGui.InputFloat($"Offset X2##{number}", ref x2, 0.1f, 1f);
-                            ImGui.InputFloat($"Offset Y2##{number}", ref z2, 0.1f, 1f);
+                            ImGui.InputFloat("Offset X2".Loc() + $"##{number}", ref x2, 0.1f, 1f);
+                            ImGui.InputFloat("Offset Y2".Loc() + $"##{number}", ref z2, 0.1f, 1f);
                         }
                     }
 
                     if (type == 3) //dashed ring
                     {
-                        ImGui.InputFloat($"Radius##{number}", ref radius, 0.1f, 1f);
-                        ImGui.InputInt($"Segments ##{number}", ref segments, 1, 10);
-                        ImGui.Checkbox($"Z##{number}", ref zedding);
+                        ImGui.InputFloat("Radius".Loc() + $"##{number}", ref radius, 0.1f, 1f);
+                        ImGui.InputInt("Segments".Loc() + $" ##{number}", ref segments, 1, 10);
+                        ImGui.Checkbox("Z".Loc() + $"##{number}", ref zedding);
                         if (zedding)
                         {
-                            ImGui.InputFloat($"Z-value##{number}", ref zed, 0.01f, 0.1f);
+                            ImGui.InputFloat("Z-value".Loc() + $"##{number}", ref zed, 0.01f, 0.1f);
                         }
-                        ImGui.Checkbox($"Offset##{number}", ref offset);
+                        ImGui.Checkbox("Offset".Loc() + $"##{number}", ref offset);
                         if (offset)
                         {
                             ImGui.SameLine();
-                            ImGui.Checkbox($"Rotate##{number}", ref rotateOffset);
-                            ImGui.InputFloat($"Offset X##{number}", ref x1, 0.1f, 1f);
-                            ImGui.InputFloat($"Offset Y##{number}", ref z1, 0.1f, 1f);
+                            ImGui.Checkbox("Rotate".Loc() + $"##{number}", ref rotateOffset);
+                            ImGui.InputFloat("Offset X".Loc() + $"##{number}", ref x1, 0.1f, 1f);
+                            ImGui.InputFloat("Offset Y".Loc() + $"##{number}", ref z1, 0.1f, 1f);
                         }
                     }
 
@@ -355,28 +413,28 @@ public partial class PixelPerfect
                             ImGui.Text($"{atan}");
                             ImGui.Text($"{degr}");
                         }
-                        
-                        ImGui.Checkbox($"Locked North ##{number}", ref north);
-                        if (ImGui.IsItemHovered())
+
+                        ImGui.Checkbox("Locked North".Loc() + $" ##{number}", ref north);
+                        if (TcUi.Hovered())
                         {
-                            ImGui.SetTooltip("Otherwise, player relative");
+                            TcUi.Tooltip("Otherwise, player relative".Loc());
                         }
-                        ImGui.InputFloat($"Radius##{number}", ref radius, 0.1f, 1f);
-                        ImGui.InputInt($"Degrees ##{number}", ref segments, 1, 10);
-                        ImGui.Checkbox($"Offset##{number}", ref offset);
-                        ImGui.Checkbox($"Fill##{number}", ref filled);
-                        ImGui.Checkbox($"Target##{number}", ref outline);
-                        ImGui.Checkbox($"Z##{number}", ref zedding);
+                        ImGui.InputFloat("Radius".Loc() + $"##{number}", ref radius, 0.1f, 1f);
+                        ImGui.InputInt("Degrees".Loc() + $" ##{number}", ref segments, 1, 10);
+                        ImGui.Checkbox("Offset".Loc() + $"##{number}", ref offset);
+                        ImGui.Checkbox("Fill".Loc() + $"##{number}", ref filled);
+                        ImGui.Checkbox("Target".Loc() + $"##{number}", ref outline);
+                        ImGui.Checkbox("Z".Loc() + $"##{number}", ref zedding);
                         if (zedding)
                         {
-                            ImGui.InputFloat($"Z-value##{number}", ref zed, 0.01f, 0.1f);
+                            ImGui.InputFloat("Z-value".Loc() + $"##{number}", ref zed, 0.01f, 0.1f);
                         }
                         if (offset)
                         {
                             ImGui.SameLine();
-                            ImGui.Checkbox($"Rotate##{number}", ref rotateOffset);
-                            ImGui.InputFloat($"Offset X##{number}", ref x1, 0.1f, 1f);
-                            ImGui.InputFloat($"Offset Y##{number}", ref z1, 0.1f, 1f);
+                            ImGui.Checkbox("Rotate".Loc() + $"##{number}", ref rotateOffset);
+                            ImGui.InputFloat("Offset X".Loc() + $"##{number}", ref x1, 0.1f, 1f);
+                            ImGui.InputFloat("Offset Y".Loc() + $"##{number}", ref z1, 0.1f, 1f);
                         }
                     }
                     ImGui.PopItemWidth();
@@ -413,7 +471,7 @@ public partial class PixelPerfect
                     doodle.Outline = outline;
                     doodle.OutlineColour = outlineColour;
 
-                    if (ImGui.Button($"Show Editor##{number}"))
+                    if (ImGui.Button("Show Editor".Loc() + $"##{number}"))
                     {
                         _editor = !_editor;
                     }
@@ -428,37 +486,15 @@ public partial class PixelPerfect
 
             ImGui.Separator();
 
-            if (ImGui.Button("Close"))
+            if (ImGui.Button("Close".Loc()))
             {
                 SaveConfig();
                 _config = false;
             }
 
-            ImGui.SameLine();
-            ImGui.PushStyleColor(ImGuiCol.Button, 0xFF000000 | 0x005E5BFF);
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive, 0xDD000000 | 0x005E5BFF);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, 0xAA000000 | 0x005E5BFF);
-
-            if (ImGui.Button("Buy Haplo a Hot Chocolate"))
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "https://ko-fi.com/haplo",
-                    UseShellExecute = true
-                });
-            }
-
-            ImGui.PopStyleColor(3);
             ImGui.PopStyleVar();
             ImGui.End();
 
-            if (_dirtyHack > 100)
-            {
-                SaveConfig();
-                _dirtyHack = 0;
-            }
-
-            _dirtyHack++;
             if (deleteNum != -1)
             {
                 _doodleBag.RemoveAt(deleteNum);
@@ -475,6 +511,20 @@ public partial class PixelPerfect
             {
                 _doodleBag.Insert(moveNum + 1, doodleA);
             }
+        }
+    }
+
+    // 匯入不看設定版本、只看陣列長度：21 格舊字串照建構子的遷移搬位；沒有 JobsBool 鍵的 pre-v4 字串由 Job 重建。
+    private static void MigrateImportedJobs(List<Drawing> bag, JArray raw)
+    {
+        for (var i = 0; i < bag.Count; i++)
+        {
+            var doodle = bag[i];
+            if (doodle == null) continue;
+
+            var hadJobsBoolKey = raw[i] is JObject obj
+                                 && obj.Properties().Any(p => string.Equals(p.Name, nameof(Drawing.JobsBool), StringComparison.OrdinalIgnoreCase));
+            doodle.JobsBool = JobMigration.ForImport(doodle.JobsBool, hadJobsBoolKey, doodle.Job)!;
         }
     }
 
